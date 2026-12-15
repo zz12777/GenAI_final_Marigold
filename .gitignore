@@ -1,0 +1,14 @@
+# data never goes into git
+final_data/
+fake_data/
+fake_results/
+data/
+*.npy
+*.7z
+*.JPG
+*.jpg
+*.png
+results/
+__pycache__/
+*.pyc
+.venv/
