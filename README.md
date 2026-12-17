@@ -22,7 +22,8 @@ ETH3D High-res multi-view, Training set：<https://www.eth3d.net/datasets>
 final_data/
   images/<scene>/<name>.jpg              1512×1008 原始照片（畫圖用）
   laser/<scene>/<name>.npy               雷射真值，公尺
-  metashape/<scene>/<name>.npy           Metashape MVS 深度，已換到公尺
+  metashape/<scene>/<name>.npy           Metashape MVS 深度圖，公尺（主實驗的破洞來源）
+  mesh/<scene>/<name>.npy                Metashape mesh 渲染深度，公尺（baseline：Metashape 自己補洞）
   pred/<method>/<scene>/<name>.npy       模型原始輸出（marigold / dpt / midas / marigold_s10_e1 …）
   timing.csv                             scene,name,method,setting,ms,gpu
 ```
@@ -33,6 +34,8 @@ final_data/
 
 | 檔案 | 用途 | 負責 |
 |---|---|---|
+| `metashape_export_depth.py` | 在 Metashape Pro 裡執行，匯出 MVS 深度圖 TIFF 與 scale.txt | 陳耀慶 |
+| `convert_metashape.py` | Metashape TIFF → `metashape/`（MVS，主實驗）或 `mesh/`（mesh 深度，baseline） | 陳冠竹 |
 | `prepare_laser.py` | ETH3D 雷射深度 → `laser/*.npy`；加 `--images` 一起輸出縮小的照片 | 陳耀慶 |
 | `align.py` | 全域對齊、填補；局部對齊待補（`align_` 開頭的函式會自動被評估） | 李奕蓂 |
 | `check_deliverables.py` | 檢查交付檔：檔名對應、尺寸、NaN、單位 | 陳冠竹 |
@@ -70,5 +73,6 @@ python run_eval.py --root fake_data --out fake_results
 
 - **評估區域**：Metashape 沒有值、雷射有值的像素。
 - **主實驗**：模型輸出只用 Metashape 有值的像素對齊（最小平方求 s、t），填進破洞，再和雷射比。
+- **Baseline**：最近鄰、線性內插，以及 Metashape mesh 補洞（mesh 也沒有值的地方再用最近鄰，讓所有方法在同一批像素上計分）。
 - **重現檢查**：Marigold 直接用雷射對齊、在所有雷射像素上算分（原論文協定），確認程式正確。
 - **破洞比例分組**（E4）：<10%、10–30%、>30%。

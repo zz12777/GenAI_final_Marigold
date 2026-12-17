@@ -61,6 +61,15 @@ def main():
             fills = {"interp_nearest": fill_nearest(meta)}
             if not args.no_linear:
                 fills["interp_linear"] = fill_linear(meta)
+            mesh_path = root / "mesh" / scene / f"{name}.npy"
+            if mesh_path.exists():
+                # Metashape's own hole filling: the mesh surface rendered into the camera.
+                # Where the mesh has no surface either, fall back to nearest so every
+                # method is scored on the same pixels.
+                mesh = load_npy(mesh_path)
+                filled = np.where(np.isfinite(meta), meta, mesh)
+                base["mesh_cover"] = float(np.isfinite(mesh[mask]).mean()) if mask.any() else np.nan
+                fills["mesh"] = fill_nearest(filled)
             for m, filled in fills.items():
                 rows.append({**base, "method": m, "align": "-", **depth_metrics(filled, laser, mask)})
 
