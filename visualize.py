@@ -68,7 +68,7 @@ def panel(root: Path, scene: str, name: str, out: Path, methods=None):
 def bars(out: Path):
     df = pd.read_csv(out / "per_image.csv")
     df["label"] = np.where(df["align"] == "-", df["method"], df["method"] + " / " + df["align"])
-    order = ["<10%", "10-30%", ">30%"]
+    order = ["<40%", "40-70%", ">70%"]
     g = df.groupby(["hole_bin", "label"])["abs_rel"].mean().unstack("label").reindex(order).dropna(how="all")
     ax = g.plot.bar(figsize=(7, 4), rot=0)
     ax.set_xlabel("Metashape hole ratio")

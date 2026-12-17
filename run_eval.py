@@ -22,8 +22,8 @@ from common import eval_mask, hole_ratio, is_disparity, list_methods, list_names
 from interp_baseline import fill_linear, fill_nearest
 from metrics import depth_metrics
 
-HOLE_BINS = [0, 0.10, 0.30, 1.01]
-HOLE_LABELS = ["<10%", "10-30%", ">30%"]
+HOLE_BINS = [0, 0.40, 0.70, 1.01]  # MVS holes are large: most images >30%
+HOLE_LABELS = ["<40%", "40-70%", ">70%"]
 
 
 def aligners():
