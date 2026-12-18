@@ -29,6 +29,13 @@ def fit_scale_shift(x: np.ndarray, y: np.ndarray, w: np.ndarray | None = None):
     return float(s), float(t)
 
 
+def _to_depth(z: np.ndarray, y_valid: np.ndarray, disparity: bool) -> np.ndarray:
+    """Non-positive affine extrapolations are non-physical: replace them by the
+    smallest observed target (farthest depth / smallest disparity), as in 李奕蓂's code."""
+    z = np.where(np.isfinite(z) & (z > 0), z, y_valid.min())
+    return (1.0 / z if disparity else z).astype(np.float32)
+
+
 def align_global(rel: np.ndarray, target_depth: np.ndarray, disparity: bool = False,
                  min_depth: float = 1e-3) -> np.ndarray:
     """Return a full depth map (meters) from a relative prediction.
@@ -45,10 +52,7 @@ def align_global(rel: np.ndarray, target_depth: np.ndarray, disparity: bool = Fa
     if disparity:
         y = 1.0 / y
     s, t = fit_scale_shift(x, y)
-    out = s * rel.astype(np.float64) + t
-    if disparity:
-        out = 1.0 / np.clip(out, 1.0 / 1e4, None)  # disparity -> depth, cap at 10 km
-    return np.clip(out, min_depth, None).astype(np.float32)
+    return _to_depth(s * rel.astype(np.float64) + t, y, disparity)
 
 
 def fill_holes(metashape: np.ndarray, aligned: np.ndarray) -> np.ndarray:
@@ -81,7 +85,5 @@ def align_local(rel: np.ndarray, target_depth: np.ndarray, disparity: bool = Fal
     use = (w * width ** 2 >= min_count - 1e-6) & (var > max(1e-14, var_all * 1e-4)) & (cov > 0)
     slope = np.divide(cov, var, out=np.zeros_like(x), where=use)
     local = slope * (x - mx) + my
-    out = np.where(use & np.isfinite(local) & (local > 0), local, s * x + t)
-    if disparity:
-        out = 1.0 / np.clip(out, 1.0 / 1e4, None)
-    return np.clip(out, min_depth, None).astype(np.float32)
+    out = np.where(use & np.isfinite(local), local, s * x + t)
+    return _to_depth(out, y[valid], disparity)
