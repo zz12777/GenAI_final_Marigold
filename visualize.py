@@ -21,6 +21,13 @@ import align as align_mod  # noqa: E402
 from common import is_disparity, list_methods, load_npy  # noqa: E402
 
 CMAP = "Spectral_r"
+NICE = {"interp_nearest": "Nearest", "interp_linear": "Linear", "mesh": "Metashape mesh",
+        "marigold": "Marigold", "dpt": "DPT", "midas": "MiDaS"}
+
+
+def nice(m, align=None):
+    base = NICE.get(m, m)
+    return base if align in (None, "-") else f"{base} ({align})"
 
 
 def panel(root: Path, scene: str, name: str, out: Path, methods=None, align: str = "local"):
@@ -41,13 +48,13 @@ def panel(root: Path, scene: str, name: str, out: Path, methods=None, align: str
     img = root / "images" / scene / f"{name}.jpg"
     if img.exists():
         tiles.append(("Photo", plt.imread(img), None))
-    tiles.append(("Metashape (holes)", meta, CMAP))
+    tiles.append(("Metashape MVS (black = hole)", meta, CMAP))
     mesh_p = root / "mesh" / scene / f"{name}.npy"
     if mesh_p.exists():
         mesh = load_npy(mesh_p)
         tiles.append(("Metashape mesh", np.where(np.isfinite(meta), meta, mesh), CMAP))
-    tiles += [(f"{m} ({align}) filled", d, CMAP) for m, d in filled.items()]
-    tiles.append(("Laser GT", laser, CMAP))
+    tiles += [(nice(m, align), d, CMAP) for m, d in filled.items()]
+    tiles.append(("Laser ground truth", laser, CMAP))
 
     cols = min(4, len(tiles))
     rows = int(np.ceil(len(tiles) / cols))
@@ -72,8 +79,9 @@ def panel(root: Path, scene: str, name: str, out: Path, methods=None, align: str
 
 def bars(out: Path):
     df = pd.read_csv(out / "per_image.csv")
-    df["label"] = np.where(df["align"] == "-", df["method"], df["method"] + " / " + df["align"])
-    keep = ["interp_nearest", "mesh", "midas / local", "dpt / local", "marigold / global", "marigold / local"]
+    df["align"] = df["align"].fillna("-")
+    df["label"] = [nice(m, a) for m, a in zip(df["method"], df["align"])]
+    keep = ["Nearest", "Metashape mesh", "MiDaS (local)", "DPT (local)", "Marigold (global)", "Marigold (local)"]
     df = df[df["label"].isin(keep)]
     order = ["<40%", "40-70%", ">70%"]
     g = df.groupby(["hole_bin", "label"])["abs_rel"].mean().unstack("label").reindex(order).dropna(how="all")
