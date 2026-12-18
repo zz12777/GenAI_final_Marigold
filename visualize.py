@@ -23,7 +23,7 @@ from common import is_disparity, list_methods, load_npy  # noqa: E402
 CMAP = "Spectral_r"
 
 
-def panel(root: Path, scene: str, name: str, out: Path, methods=None):
+def panel(root: Path, scene: str, name: str, out: Path, methods=None, align: str = "local"):
     laser = load_npy(root / "laser" / scene / f"{name}.npy")
     meta = load_npy(root / "metashape" / scene / f"{name}.npy")
     methods = methods or list_methods(root)
@@ -31,7 +31,8 @@ def panel(root: Path, scene: str, name: str, out: Path, methods=None):
     for m in methods:
         p = root / "pred" / m / scene / f"{name}.npy"
         if p.exists():
-            a = align_mod.align_global(load_npy(p), meta, disparity=is_disparity(m))
+            fn = getattr(align_mod, f"align_{align}")
+            a = fn(load_npy(p), meta, disparity=is_disparity(m))
             filled[m] = align_mod.fill_holes(meta, a)
 
     vals = np.concatenate([laser[np.isfinite(laser)], meta[np.isfinite(meta)]])
@@ -41,7 +42,11 @@ def panel(root: Path, scene: str, name: str, out: Path, methods=None):
     if img.exists():
         tiles.append(("Photo", plt.imread(img), None))
     tiles.append(("Metashape (holes)", meta, CMAP))
-    tiles += [(f"{m} filled", d, CMAP) for m, d in filled.items()]
+    mesh_p = root / "mesh" / scene / f"{name}.npy"
+    if mesh_p.exists():
+        mesh = load_npy(mesh_p)
+        tiles.append(("Metashape mesh", np.where(np.isfinite(meta), meta, mesh), CMAP))
+    tiles += [(f"{m} ({align}) filled", d, CMAP) for m, d in filled.items()]
     tiles.append(("Laser GT", laser, CMAP))
 
     cols = min(3, len(tiles))
@@ -60,7 +65,7 @@ def panel(root: Path, scene: str, name: str, out: Path, methods=None):
         ax.set_title(title, fontsize=10)
     fig.colorbar(im, ax=axes.ravel().tolist(), shrink=0.7, label="depth (m)")
     out.mkdir(parents=True, exist_ok=True)
-    path = out / f"E5_{scene}_{name}.png"
+    path = out / f"E5_{scene}_{name}_{align}.png"
     fig.savefig(path, dpi=200, bbox_inches="tight")
     print("saved", path)
 
@@ -68,8 +73,11 @@ def panel(root: Path, scene: str, name: str, out: Path, methods=None):
 def bars(out: Path):
     df = pd.read_csv(out / "per_image.csv")
     df["label"] = np.where(df["align"] == "-", df["method"], df["method"] + " / " + df["align"])
+    keep = ["interp_nearest", "mesh", "midas / local", "dpt / local", "marigold / global", "marigold / local"]
+    df = df[df["label"].isin(keep)]
     order = ["<40%", "40-70%", ">70%"]
     g = df.groupby(["hole_bin", "label"])["abs_rel"].mean().unstack("label").reindex(order).dropna(how="all")
+    g = g[[k for k in keep if k in g.columns]]
     ax = g.plot.bar(figsize=(7, 4), rot=0)
     ax.set_xlabel("Metashape hole ratio")
     ax.set_ylabel("AbsRel in holes (lower is better)")
@@ -98,9 +106,10 @@ def main():
     ap.add_argument("--out", default="results")
     ap.add_argument("--scene")
     ap.add_argument("--name")
+    ap.add_argument("--align", default="local")
     a = ap.parse_args()
     if a.what == "panel":
-        panel(Path(a.root), a.scene, a.name, Path(a.out))
+        panel(Path(a.root), a.scene, a.name, Path(a.out), align=a.align)
     elif a.what == "bars":
         bars(Path(a.out))
     else:
