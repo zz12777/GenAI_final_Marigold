@@ -37,6 +37,8 @@ def main():
     ap.add_argument("--root", default="final_data")
     ap.add_argument("--out", default="results")
     ap.add_argument("--no-linear", action="store_true", help="skip the slower linear interpolation")
+    ap.add_argument("--scenes", nargs="*", help="only these scenes (results then go to per_image_<scenes>.csv)")
+    ap.add_argument("--merge", action="store_true", help="only rebuild summaries from all per_image_*.csv in --out")
     args = ap.parse_args()
     root, out = Path(args.root), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -45,7 +47,12 @@ def main():
     print(f"methods: {methods}\nalignments: {list(al)}")
     rows, sanity = [], []
 
-    for scene in list_scenes(root):
+    if args.merge:
+        df = pd.concat([pd.read_csv(p) for p in sorted(out.glob("per_image_*.csv"))], ignore_index=True)
+        summarize(df, out, root)
+        return
+    scenes = args.scenes or list_scenes(root)
+    for scene in scenes:
         for name in list_names(root, scene):
             laser = load_npy(root / "laser" / scene / f"{name}.npy")
             ms_path = root / "metashape" / scene / f"{name}.npy"
@@ -98,6 +105,17 @@ def main():
             print(f"{scene}/{name}: hole {base['hole_ratio']:.1%}, scored {base['eval_ratio']:.1%}")
 
     df = pd.DataFrame(rows)
+    if sanity:
+        pd.DataFrame(sanity).to_csv(out / (f"sanity_{'_'.join(args.scenes)}.csv" if args.scenes else "sanity.csv"),
+                                    index=False)
+    if args.scenes:
+        df.to_csv(out / f"per_image_{'_'.join(args.scenes)}.csv", index=False)
+        print(f"wrote per_image_{'_'.join(args.scenes)}.csv; run with --merge after all scenes")
+        return
+    summarize(df, out, root)
+
+
+def summarize(df, out, root):
     df["hole_bin"] = pd.cut(df["hole_ratio"], HOLE_BINS, labels=HOLE_LABELS, right=False)
     df.to_csv(out / "per_image.csv", index=False)
     cols = ["abs_rel", "delta1", "rmse"]
@@ -106,8 +124,9 @@ def main():
     df.groupby(["scene"] + keys)[cols].mean().round(4).to_csv(out / "summary_scene.csv")
     df.groupby(["hole_bin"] + keys, observed=True)[cols].agg(["mean", "count"]).round(4).to_csv(
         out / "summary_holebin.csv")
-    if sanity:
-        s = pd.DataFrame(sanity)
+    sp = sorted(out.glob("sanity_*.csv"))
+    if sp or (out / "sanity.csv").exists():
+        s = pd.concat([pd.read_csv(p) for p in sp]) if sp else pd.read_csv(out / "sanity.csv")
         s.to_csv(out / "sanity.csv", index=False)
         print("\nsanity check (Marigold aligned to laser):")
         print(s.groupby("method")[cols].mean().round(4))
