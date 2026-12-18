@@ -49,7 +49,7 @@ def panel(root: Path, scene: str, name: str, out: Path, methods=None, align: str
     tiles += [(f"{m} ({align}) filled", d, CMAP) for m, d in filled.items()]
     tiles.append(("Laser GT", laser, CMAP))
 
-    cols = min(3, len(tiles))
+    cols = min(4, len(tiles))
     rows = int(np.ceil(len(tiles) / cols))
     fig, axes = plt.subplots(rows, cols, figsize=(4.2 * cols, 3.0 * rows), squeeze=False)
     for ax in axes.flat:
