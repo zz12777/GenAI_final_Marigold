@@ -38,6 +38,7 @@ def main():
     ap.add_argument("--out", default="results")
     ap.add_argument("--no-linear", action="store_true", help="skip the slower linear interpolation")
     ap.add_argument("--scenes", nargs="*", help="only these scenes (results then go to per_image_<scenes>.csv)")
+    ap.add_argument("--part", default="0/1", help="i/n: only every n-th image starting at i (to split long runs)")
     ap.add_argument("--merge", action="store_true", help="only rebuild summaries from all per_image_*.csv in --out")
     args = ap.parse_args()
     root, out = Path(args.root), Path(args.out)
@@ -52,8 +53,10 @@ def main():
         summarize(df, out, root)
         return
     scenes = args.scenes or list_scenes(root)
+    part_i, part_n = map(int, args.part.split("/"))
+    tag = "_".join(scenes) + (f"_part{part_i}of{part_n}" if part_n > 1 else "")
     for scene in scenes:
-        for name in list_names(root, scene):
+        for name in list_names(root, scene)[part_i::part_n]:
             laser = load_npy(root / "laser" / scene / f"{name}.npy")
             ms_path = root / "metashape" / scene / f"{name}.npy"
             if not ms_path.exists():
@@ -106,11 +109,11 @@ def main():
 
     df = pd.DataFrame(rows)
     if sanity:
-        pd.DataFrame(sanity).to_csv(out / (f"sanity_{'_'.join(args.scenes)}.csv" if args.scenes else "sanity.csv"),
+        pd.DataFrame(sanity).to_csv(out / (f"sanity_{tag}.csv" if args.scenes else "sanity.csv"),
                                     index=False)
     if args.scenes:
-        df.to_csv(out / f"per_image_{'_'.join(args.scenes)}.csv", index=False)
-        print(f"wrote per_image_{'_'.join(args.scenes)}.csv; run with --merge after all scenes")
+        df.to_csv(out / f"per_image_{tag}.csv", index=False)
+        print(f"wrote per_image_{tag}.csv; run with --merge after all scenes")
         return
     summarize(df, out, root)
 
